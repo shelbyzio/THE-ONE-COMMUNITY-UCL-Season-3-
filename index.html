@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UCL Secure Cloud Center</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #050b24; color: white; overflow-x: hidden; }
+        .ucl-gradient { background: linear-gradient(135deg, #0a1435 0%, #050b24 50%, #1e3a8a 100%); }
+        .glass-card { background: rgba(10, 20, 53, 0.8); backdrop-filter: blur(10px); border: 1px solid rgba(59, 130, 246, 0.2); }
+        
+        .admin-only { display: none !important; }
+        body.is-admin .admin-only { display: block !important; }
+        
+        .viewer-only { display: block !important; }
+        body.is-admin .viewer-only { display: none !important; }
+
+        input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        .status-badge { font-size: 10px; padding: 2px 8px; border-radius: 99px; text-transform: uppercase; font-weight: 800; }
+        
+        .table-container::-webkit-scrollbar { height: 6px; }
+        .table-container::-webkit-scrollbar-track { background: rgba(0,0,0,0.1); }
+        .table-container::-webkit-scrollbar-thumb { background: rgba(59, 130, 246, 0.3); border-radius: 10px; }
+
+        .disabled-nav { opacity: 0.3; cursor: not-allowed; pointer-events: none; }
+        
+        /* Dynamic Score Colors */
+        .score-win { color: #4ade80 !important; } /* Green */
+        .score-loss { color: #f87171 !important; } /* Red */
+        .score-draw { color: #fbbf24 !important; } /* Amber/Yellow */
+        .score-empty { color: #60a5fa !important; } /* Default Blue */
+    </style>
+</head>
+<body class="ucl-gradient min-h-screen">
+
+    <!-- Navigation Bar -->
+    <nav class="glass-card sticky top-0 z-50 px-6 py-4 flex items-center justify-between border-b border-blue-500/10">
+        <div class="flex items-center gap-3">
+            <i class="fas fa-trophy text-blue-400 text-2xl"></i>
+            <h1 class="font-black tracking-tighter text-xl italic uppercase">UCL Data Hub</h1>
+        </div>
+        <div class="flex items-center gap-4">
+            <button id="loginBtn" class="text-[10px] font-bold uppercase tracking-widest border border-blue-500/30 px-3 py-1 rounded-lg hover:bg-blue-500/10 transition-all">
+                <i class="fas fa-lock mr-1 text-slate-400"></i> Admin Login
+            </button>
+            <div id="cloudStatus" class="flex items-center gap-2">
+                <span id="syncDot" class="w-2 h-2 rounded-full bg-yellow-500"></span>
+                <span id="syncText" class="status-badge bg-yellow-500/10 text-yellow-500 uppercase italic">Connecting...</span>
+            </div>
+        </div>
+    </nav>
+
+    <main class="max-w-7xl mx-auto p-4 md:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+        
+        <!-- Sidebar -->
+        <aside class="lg:col-span-4 space-y-6">
+            <div class="glass-card p-6 rounded-3xl shadow-xl">
+                <!-- Admin Add Team Section -->
+                <div class="admin-only mb-6">
+                    <h2 class="text-lg font-bold text-blue-400 mb-4 flex items-center gap-2">
+                        <i class="fas fa-plus-circle"></i> အသင်းသစ်ထည့်ရန်
+                    </h2>
+                    <div class="flex gap-2">
+                        <input id="teamInput" type="text" placeholder="အသင်းအမည်..." 
+                            class="flex-1 bg-[#121d46] border border-blue-900/50 rounded-xl p-3 text-sm outline-none focus:border-blue-400 shadow-inner">
+                        <button id="addBtn" class="bg-blue-600 hover:bg-blue-500 px-5 rounded-xl transition-all text-white shadow-lg">
+                            <i class="fas fa-plus"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Team List -->
+                <div id="teamList" class="max-h-[350px] overflow-y-auto space-y-2 pr-2 custom-scrollbar">
+                </div>
+
+                <!-- Admin Control Section -->
+                <div class="admin-only border-t border-blue-900/30 mt-6 pt-6">
+                    <button id="drawBtn" class="w-full py-4 rounded-2xl font-black text-lg bg-gradient-to-r from-blue-700 to-blue-500 hover:brightness-110 shadow-lg transition-all text-white">
+                        GENERATE MATCHES
+                    </button>
+                </div>
+                
+                <!-- Viewer Information -->
+                <div class="viewer-only mt-4 p-4 bg-blue-900/10 border border-blue-500/10 rounded-2xl text-[11px] text-slate-400 leading-relaxed italic text-center">
+                    <i class="fas fa-cloud mr-1 text-blue-400"></i> Cloud မှ ဒေတာများကို Live ကြည့်ရှုနေပါသည်။
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <section class="lg:col-span-8 space-y-6">
+            <div class="flex p-1.5 bg-black/30 rounded-2xl w-fit border border-white/5">
+                <button onclick="switchTab('fixtures')" id="tabFixtures" class="px-8 py-2.5 rounded-xl text-sm font-bold transition-all bg-blue-600 text-white shadow-lg">Matches</button>
+                <button onclick="switchTab('standings')" id="tabStandings" class="px-8 py-2.5 rounded-xl text-sm font-bold transition-all text-slate-400 hover:text-white">Standings</button>
+            </div>
+
+            <!-- Match Grid -->
+            <div id="viewFixtures" class="space-y-4">
+                <div class="flex items-center justify-between bg-blue-900/10 p-5 rounded-3xl border border-blue-500/10 shadow-xl">
+                    <button id="prevMD" class="w-10 h-10 flex items-center justify-center hover:bg-white/5 rounded-full border border-white/5"><i class="fas fa-chevron-left"></i></button>
+                    <div class="text-center">
+                        <p class="text-[10px] text-blue-400 font-bold uppercase tracking-[0.2em] mb-1">League Phase Schedule</p>
+                        <h2 class="text-2xl font-black italic uppercase">Matchday <span id="mdTitle">1</span></h2>
+                    </div>
+                    <button id="nextMD" class="w-10 h-10 flex items-center justify-center hover:bg-white/5 rounded-full border border-white/5"><i class="fas fa-chevron-right"></i></button>
+                </div>
+                
+                <!-- Matchday Warning for Viewers -->
+                <div id="mdWarning" class="hidden p-4 bg-amber-500/10 border border-amber-500/20 rounded-2xl text-[11px] text-amber-500 text-center italic">
+                    လက်ရှိ Matchday ပွဲစဉ်များ မပြီးသေးသဖြင့် နောက်တစ်ဆင့်ကို ကြည့်၍မရသေးပါ။ (ပွဲစဉ်အားလုံး ရလဒ်ထည့်သွင်းရန် လိုအပ်သည်)
+                </div>
+
+                <div id="fixturesGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+            </div>
+
+            <!-- Standings Table -->
+            <div id="viewStandings" class="hidden">
+                <div class="glass-card rounded-3xl overflow-hidden shadow-2xl border border-blue-500/10">
+                    <div class="table-container overflow-x-auto">
+                        <table class="w-full text-sm text-left border-collapse">
+                            <thead>
+                                <tr class="bg-blue-900/40 text-blue-300 text-[10px] uppercase font-black tracking-widest">
+                                    <th class="px-4 py-5 w-12 text-center">Pos</th>
+                                    <th class="px-4 py-5 min-w-[150px]">Club</th>
+                                    <th class="px-3 py-5 text-center">P</th>
+                                    <th class="px-3 py-5 text-center text-green-400">W</th>
+                                    <th class="px-3 py-5 text-center text-yellow-400">D</th>
+                                    <th class="px-3 py-5 text-center text-red-400">L</th>
+                                    <th class="px-3 py-5 text-center">GF</th>
+                                    <th class="px-3 py-5 text-center">GA</th>
+                                    <th class="px-3 py-5 text-center">GD</th>
+                                    <th class="px-4 py-5 text-center text-white bg-blue-600/20">Pts</th>
+                                </tr>
+                            </thead>
+                            <tbody id="standingsTable" class="divide-y divide-blue-900/20"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Admin Login Modal -->
+    <div id="loginModal" class="fixed inset-0 bg-black/90 backdrop-blur-lg z-[100] hidden flex items-center justify-center p-4">
+        <div class="glass-card w-full max-w-sm p-10 rounded-[2.5rem] border border-blue-500/20 shadow-2xl text-center">
+            <h3 class="text-xl font-black mb-2 italic uppercase tracking-tighter text-white">Admin Authorization</h3>
+            <p class="text-[10px] text-slate-500 uppercase tracking-widest mb-6">Secure Access Required</p>
+            <input id="passInput" type="password" placeholder="Password..." class="w-full bg-[#0a1435] border border-blue-900/50 rounded-2xl p-4 mb-6 outline-none focus:border-blue-500 text-center text-lg tracking-widest text-white">
+            <div class="flex gap-4">
+                <button onclick="closeLogin()" class="flex-1 py-3 text-sm font-bold text-slate-500">Cancel</button>
+                <button onclick="attemptLogin()" class="flex-1 py-4 bg-blue-600 rounded-2xl text-sm font-bold text-white shadow-lg shadow-blue-900/40">Unlock</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyCy5RF3lvHs9jaPA4UIjwUPkUJJyfRXt_Y",
+            authDomain: "the-one-community.firebaseapp.com",
+            projectId: "the-one-community",
+            storageBucket: "the-one-community.firebasestorage.app",
+            messagingSenderId: "1057426419243",
+            appId: "1:1057426419243:web:1d2d4c81fa527e4869c46e"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = 'ucl_league_cloud_v2'; 
+        const docRef = doc(db, 'artifacts', appId, 'public', 'match_data');
+
+        let isAdmin = false;
+        let teams = [];
+        let fixtures = [];
+        let currentMD = 1;
+
+        const setSyncStatus = (text, color) => {
+            const dot = document.getElementById('syncDot');
+            const label = document.getElementById('syncText');
+            if (dot && label) {
+                dot.className = `w-2 h-2 rounded-full bg-${color}-500 shadow-[0_0_8px] shadow-${color}-500/50`;
+                label.innerText = text;
+                label.className = `status-badge bg-${color}-500/10 text-${color}-500`;
+            }
+        };
+
+        const isMatchdayComplete = (md) => {
+            const mdFixtures = fixtures.filter(f => f.md === md);
+            if (mdFixtures.length === 0) return false;
+            return mdFixtures.every(f => f.hs !== null && f.as !== null);
+        };
+
+        const startApp = async () => {
+            try {
+                await signInAnonymously(auth);
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        setSyncStatus('Live Sync', 'blue');
+                        onSnapshot(docRef, (snap) => {
+                            if (snap.exists()) {
+                                const cloudData = snap.data();
+                                teams = cloudData.teams || [];
+                                fixtures = cloudData.fixtures || [];
+                                renderAll();
+                            }
+                        });
+                    }
+                });
+            } catch (err) { setSyncStatus('Offline', 'red'); }
+        };
+
+        window.attemptLogin = () => {
+            if (document.getElementById('passInput').value === "1234") {
+                isAdmin = true;
+                document.body.classList.add('is-admin');
+                document.getElementById('loginBtn').innerHTML = '<i class="fas fa-unlock text-green-400 mr-1"></i> Admin Active';
+                closeLogin();
+                renderAll();
+            } else { alert("Password မှားယွင်းနေပါသည်။"); }
+        };
+
+        window.closeLogin = () => document.getElementById('loginModal').classList.add('hidden');
+        document.getElementById('loginBtn').onclick = () => {
+            if(isAdmin) {
+                isAdmin = false;
+                document.body.classList.remove('is-admin');
+                document.getElementById('loginBtn').innerHTML = '<i class="fas fa-lock mr-1"></i> Admin Login';
+                renderAll();
+            } else { document.getElementById('loginModal').classList.remove('hidden'); }
+        };
+
+        const pushUpdate = async () => {
+            if (!isAdmin) return;
+            setSyncStatus('Saving...', 'yellow');
+            try {
+                await setDoc(docRef, { teams, fixtures, lastUpdated: new Date().toISOString() });
+                setSyncStatus('Live Sync', 'blue');
+            } catch (e) { setSyncStatus('Error', 'red'); }
+        };
+
+        document.getElementById('addBtn').onclick = () => {
+            const name = document.getElementById('teamInput').value.trim();
+            if (name) {
+                teams.push({ id: Date.now(), name });
+                document.getElementById('teamInput').value = '';
+                renderAll();
+                pushUpdate();
+            }
+        };
+
+        window.removeTeam = (id) => {
+            if (confirm("Delete this team?")) {
+                teams = teams.filter(t => t.id !== id);
+                renderAll();
+                pushUpdate();
+            }
+        };
+
+        document.getElementById('drawBtn').onclick = () => {
+            if (teams.length < 2) return;
+            let pool = [...teams];
+            if (pool.length % 2 !== 0) pool.push({ id: -1, name: 'BYE' });
+            fixtures = [];
+            pool.sort(() => Math.random() - 0.5);
+            const n = pool.length;
+            for (let r = 0; r < 8; r++) {
+                for (let i = 0; i < n / 2; i++) {
+                    const h = pool[i], a = pool[n - 1 - i];
+                    if (h.id !== -1 && a.id !== -1) {
+                        fixtures.push({ id: `${r}-${h.id}-${a.id}`, h: h.name, a: a.name, hs: null, as: null, md: r + 1 });
+                    }
+                }
+                pool.splice(1, 0, pool.pop());
+            }
+            currentMD = 1;
+            renderAll();
+            pushUpdate();
+        };
+
+        window.updateScore = (id, side, val) => {
+            const f = fixtures.find(x => x.id === id);
+            if (f) {
+                const s = (val === '' || isNaN(val)) ? null : parseInt(val);
+                side === 'h' ? f.hs = s : f.as = s;
+                renderFixtures(); 
+                renderStandings(); 
+                pushUpdate();
+            }
+        };
+
+        const renderAll = () => {
+            document.getElementById('teamList').innerHTML = teams.map(t => `
+                <div class="flex justify-between items-center bg-white/5 p-3 rounded-xl border border-white/5">
+                    <span class="text-sm font-semibold text-slate-200">${t.name}</span>
+                    ${isAdmin ? `<button onclick="window.removeTeam(${t.id})" class="text-red-400 p-1 hover:bg-red-500/10 rounded"><i class="fas fa-trash-alt text-xs"></i></button>` : ''}
+                </div>
+            `).join('') || '<div class="text-center text-[10px] text-slate-600 py-10 italic uppercase">No teams added</div>';
+
+            renderFixtures();
+            renderStandings();
+        };
+
+        const renderFixtures = () => {
+            document.getElementById('mdTitle').innerText = currentMD;
+            const grid = document.getElementById('fixturesGrid');
+            const filtered = fixtures.filter(f => f.md === currentMD);
+            
+            const prevBtn = document.getElementById('prevMD');
+            const nextBtn = document.getElementById('nextMD');
+            const warning = document.getElementById('mdWarning');
+
+            if (currentMD <= 1) prevBtn.classList.add('disabled-nav');
+            else prevBtn.classList.remove('disabled-nav');
+
+            const isMDComplete = isMatchdayComplete(currentMD);
+            if (currentMD >= 8 || !isMDComplete) {
+                nextBtn.classList.add('disabled-nav');
+                if (!isMDComplete && fixtures.length > 0) warning.classList.remove('hidden');
+                else warning.classList.add('hidden');
+            } else {
+                nextBtn.classList.remove('disabled-nav');
+                warning.classList.add('hidden');
+            }
+
+            grid.innerHTML = filtered.map(f => {
+                // Determine classes for scores
+                let homeClass = 'score-empty';
+                let awayClass = 'score-empty';
+                
+                if (f.hs !== null && f.as !== null) {
+                    if (f.hs > f.as) {
+                        homeClass = 'score-win';
+                        awayClass = 'score-loss';
+                    } else if (f.as > f.hs) {
+                        homeClass = 'score-loss';
+                        awayClass = 'score-win';
+                    } else {
+                        homeClass = 'score-draw';
+                        awayClass = 'score-draw';
+                    }
+                }
+
+                return `
+                <div class="glass-card p-4 rounded-3xl flex items-center justify-between border-blue-500/5">
+                    <div class="flex-1 text-right text-[11px] font-bold truncate pr-3 text-slate-300">${f.h}</div>
+                    <div class="flex items-center gap-1.5 bg-black/40 px-3 py-1.5 rounded-2xl border border-white/5 shadow-inner">
+                        ${isAdmin ? 
+                            `<input type="number" value="${f.hs ?? ''}" onchange="window.updateScore('${f.id}', 'h', this.value)" class="w-8 bg-transparent text-center font-black outline-none ${homeClass}">` : 
+                            `<span class="w-6 text-center font-black ${homeClass}">${f.hs ?? '-'}</span>`
+                        }
+                        <span class="text-slate-600 font-bold">:</span>
+                        ${isAdmin ? 
+                            `<input type="number" value="${f.as ?? ''}" onchange="window.updateScore('${f.id}', 'a', this.value)" class="w-8 bg-transparent text-center font-black outline-none ${awayClass}">` : 
+                            `<span class="w-6 text-center font-black ${awayClass}">${f.as ?? '-'}</span>`
+                        }
+                    </div>
+                    <div class="flex-1 text-left text-[11px] font-bold truncate pl-3 text-slate-300">${f.a}</div>
+                </div>
+            `}).join('') || '<div class="col-span-full text-center text-slate-600 py-10 italic">Matches not generated</div>';
+        };
+
+        const renderStandings = () => {
+            const stats = {};
+            teams.forEach(t => stats[t.name] = { n: t.name, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, gd: 0, pts: 0 });
+            
+            fixtures.forEach(f => {
+                if (f.hs !== null && f.as !== null) {
+                    const h = stats[f.h], a = stats[f.a];
+                    if (h && a) {
+                        h.p++; a.p++;
+                        h.gf += f.hs; h.ga += f.as;
+                        a.gf += f.as; a.ga += f.hs;
+                        if (f.hs > f.as) { h.w++; a.l++; h.pts += 3; }
+                        else if (f.as > f.hs) { a.w++; h.l++; a.pts += 3; }
+                        else { h.d++; a.d++; h.pts += 1; a.pts += 1; }
+                    }
+                }
+            });
+
+            const sorted = Object.values(stats).sort((a, b) => {
+                if (b.pts !== a.pts) return b.pts - a.pts;
+                if ((b.gf - b.ga) !== (a.gf - a.ga)) return (b.gf - b.ga) - (a.gf - a.ga);
+                return b.gf - a.gf;
+            });
+
+            document.getElementById('standingsTable').innerHTML = sorted.map((s, i) => `
+                <tr class="hover:bg-white/5 transition-all">
+                    <td class="px-4 py-4 text-center font-black text-blue-400">${i + 1}</td>
+                    <td class="px-4 py-4 font-bold text-slate-200">${s.n}</td>
+                    <td class="px-3 py-4 text-center text-slate-400 font-medium">${s.p}</td>
+                    <td class="px-3 py-4 text-center text-green-400 font-medium">${s.w}</td>
+                    <td class="px-3 py-4 text-center text-yellow-400 font-medium">${s.d}</td>
+                    <td class="px-3 py-4 text-center text-red-400 font-medium">${s.l}</td>
+                    <td class="px-3 py-4 text-center text-slate-400">${s.gf}</td>
+                    <td class="px-3 py-4 text-center text-slate-400">${s.ga}</td>
+                    <td class="px-3 py-4 text-center font-bold ${s.gf-s.ga >= 0 ? 'text-blue-300' : 'text-red-300'}">${s.gf - s.ga}</td>
+                    <td class="px-4 py-4 text-center font-black text-white bg-blue-600/10">${s.pts}</td>
+                </tr>
+            `).join('');
+        };
+
+        window.switchTab = (tab) => {
+            const isFixtures = tab === 'fixtures';
+            document.getElementById('viewFixtures').classList.toggle('hidden', !isFixtures);
+            document.getElementById('viewStandings').classList.toggle('hidden', isFixtures);
+            document.getElementById('tabFixtures').className = isFixtures ? "px-8 py-2.5 rounded-xl text-sm font-bold bg-blue-600 text-white shadow-lg" : "px-8 py-2.5 rounded-xl text-sm font-bold text-slate-400 hover:text-white";
+            document.getElementById('tabStandings').className = !isFixtures ? "px-8 py-2.5 rounded-xl text-sm font-bold bg-blue-600 text-white shadow-lg" : "px-8 py-2.5 rounded-xl text-sm font-bold text-slate-400 hover:text-white";
+        };
+
+        document.getElementById('prevMD').onclick = () => { 
+            if (currentMD > 1) { currentMD--; renderFixtures(); }
+        };
+        
+        document.getElementById('nextMD').onclick = () => { 
+            if (currentMD < 8 && isMatchdayComplete(currentMD)) { currentMD++; renderFixtures(); }
+        };
+
+        startApp();
+    </script>
+</body>
+</html>
